@@ -11,6 +11,7 @@ const swaggerUi = require('swagger-ui-express');
 const { PORT } = require('./config');
 const healthRouter = require('./routes/health');
 const linksRouter = require('./routes/links');
+const redirectRouter = require('./routes/redirect');
 const { notFound, errorHandler } = require('./errors');
 
 const app = express();
@@ -34,6 +35,7 @@ app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
 // 4. Маршрути
 app.use('/health', healthRouter);
 app.use('/api/links', linksRouter);
+app.use('/', redirectRouter); // останнім: /:code збігається з будь-яким однорівневим шляхом
 
 // 5. В кінці: 404 для невідомих шляхів, потім обробник помилок
 app.use(notFound);
