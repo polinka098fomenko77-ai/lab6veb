@@ -12,8 +12,8 @@ Node.js на комп'ютері не обов'язковий: сервер зб
 ## Запуск з нуля
 
 ```bash
-git clone <адреса репозиторію>
-cd lab6-url-shortener
+git clone https://github.com/polinka098fomenko77-ai/lab6veb.git
+cd lab6veb
 
 # 1. Створити файл налаштувань з шаблону і вписати свої значення
 cp .env.sample .env
