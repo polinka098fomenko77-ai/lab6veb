@@ -1,0 +1,377 @@
+openapi: 3.1.0
+
+info:
+  title: URL Shortener API
+  version: 1.0.0
+  description: |
+    Сервіс скорочення посилань (лабораторна робота № 6).
+
+    * **API для керування посиланнями** — колекція `/api/links` і окреме посилання `/api/links/{code}`.
+    * **Перехід за коротким посиланням** — `GET /{code}` у корені сервера, поза `/api`,
+      щоб коротка адреса була справді короткою: `http://localhost:8080/aB3xK9p`.
+    * Службові шляхи `/docs` (ця сторінка) і `/health` зарезервовані й не можуть бути кодом посилання.
+
+    Усі помилки мають однаковий формат — схема `Error`:
+    `{ "error": "МАШИННИЙ_КОД", "message": "Опис для людини" }`.
+  license:
+    name: ISC
+    identifier: ISC
+
+servers:
+  - url: http://localhost:8080
+    description: Локальний сервер (Docker Compose)
+
+# Автентифікації в цьому навчальному сервісі немає — це зазначено явно
+security: []
+
+tags:
+  - name: Links
+    description: Керування короткими посиланнями
+  - name: Redirect
+    description: Перехід за коротким посиланням
+  - name: System
+    description: Службові операції
+
+paths:
+  /api/links:
+    get:
+      tags: [Links]
+      operationId: listLinks
+      summary: Отримати перелік усіх посилань
+      description: Посилання впорядковані від найновішого до найстарішого.
+      responses:
+        '200':
+          description: Масив посилань (порожній, якщо посилань ще немає)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Link'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    post:
+      tags: [Links]
+      operationId: createLink
+      summary: Створити коротке посилання
+      description: |
+        Якщо `alias` не передано, код генерує сервер: 7 випадкових символів `A–Z a–z 0–9`.
+        Кожен запит створює **нове** посилання, навіть якщо таку саму адресу вже скорочували:
+        у кожного посилання власна статистика переходів, і зміна одного не зачіпає інших.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkCreate'
+            examples:
+              generated:
+                summary: Код генерує сервер
+                value:
+                  url: https://expressjs.com/en/guide/routing.html
+              alias:
+                summary: Власний alias
+                value:
+                  url: https://expressjs.com/
+                  alias: express
+      responses:
+        '201':
+          description: Посилання створено
+          headers:
+            Location:
+              description: Адреса створеного ресурсу в API
+              schema:
+                type: string
+                example: /api/links/aB3xK9p
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Запропонований alias уже зайнятий іншим посиланням або зарезервований сервером (`api`, `docs`, `health`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: ALIAS_TAKEN
+                message: Alias "express" is already in use
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/links/{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+
+    get:
+      tags: [Links]
+      operationId: getLink
+      summary: Отримати інформацію про посилання
+      description: Перегляд інформації не рахується як перехід — лічильник `clicks` не змінюється.
+      responses:
+        '200':
+          description: Посилання
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '404':
+          $ref: '#/components/responses/LinkNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    patch:
+      tags: [Links]
+      operationId: updateLinkUrl
+      summary: Змінити оригінальну адресу посилання
+      description: |
+        Часткова зміна ресурсу: змінюється лише `url`. Код, дата створення і лічильник
+        переходів зберігаються. Інші поля в тілі запиту відхиляються з кодом 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkUpdate'
+            example:
+              url: https://expressjs.com/en/5x/api.html
+      responses:
+        '200':
+          description: Адресу змінено, у тілі — оновлене посилання
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/LinkNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    delete:
+      tags: [Links]
+      operationId: deleteLink
+      summary: Видалити коротке посилання
+      responses:
+        '204':
+          description: Посилання видалено, тіла відповіді немає
+        '404':
+          $ref: '#/components/responses/LinkNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+
+    get:
+      tags: [Redirect]
+      operationId: followLink
+      summary: Перейти за коротким посиланням
+      description: |
+        Перенаправляє браузер на оригінальну адресу і збільшує лічильник `clicks` на 1.
+        Код 302 браузер не кешує, тому кожен перехід доходить до сервера і буде підрахований.
+
+        Swagger UI (як і `fetch` у браузері) сам іде за перенаправленням, тому код 302
+        і заголовок `Location` зручніше побачити командою `curl -i`.
+      responses:
+        '302':
+          description: Перенаправлення на оригінальну адресу; лічильник переходів збільшено на 1
+          headers:
+            Location:
+              description: Оригінальна адреса посилання
+              schema:
+                type: string
+                format: uri
+                example: https://expressjs.com/en/guide/routing.html
+        '404':
+          $ref: '#/components/responses/LinkNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Перевірити стан сервера і бази даних
+      responses:
+        '200':
+          description: Сервер працює, база даних доступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+                database: up
+        '503':
+          description: Сервер працює, але база даних недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: error
+                database: down
+
+components:
+  parameters:
+    Code:
+      name: code
+      in: path
+      required: true
+      description: Короткий код посилання (великі й малі літери розрізняються)
+      schema:
+        type: string
+        example: aB3xK9p
+
+  schemas:
+    Link:
+      type: object
+      description: Коротке посилання. Усі поля, крім `url`, формує лише сервер.
+      required: [code, url, shortUrl, createdAt, clicks]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{3,32}$'
+          description: Короткий код — згенерований сервером або alias користувача
+          example: aB3xK9p
+        url:
+          $ref: '#/components/schemas/TargetUrl'
+        shortUrl:
+          type: string
+          format: uri
+          description: Повна коротка адреса для переходу
+          example: http://localhost:8080/aB3xK9p
+        createdAt:
+          type: string
+          format: date-time
+          description: Дата і час створення (UTC, ISO 8601)
+          example: '2026-11-28T09:15:00.000Z'
+        clicks:
+          type: integer
+          minimum: 0
+          description: Кількість переходів за коротким посиланням
+          example: 0
+
+    LinkCreate:
+      type: object
+      description: Тіло запиту на створення. Інші поля (code, clicks, createdAt…) задає лише сервер.
+      required: [url]
+      additionalProperties: false
+      properties:
+        url:
+          $ref: '#/components/schemas/TargetUrl'
+        alias:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{3,32}$'
+          description: |
+            Власний короткий код (необов'язково): 3–32 символи — латинські літери, цифри, `_` або `-`.
+            Не може бути `api`, `docs` чи `health` у будь-якому регістрі.
+          example: express
+
+    LinkUpdate:
+      type: object
+      description: Тіло запиту на зміну. Змінити можна лише оригінальну адресу.
+      required: [url]
+      additionalProperties: false
+      properties:
+        url:
+          $ref: '#/components/schemas/TargetUrl'
+
+    TargetUrl:
+      type: string
+      format: uri
+      maxLength: 2048
+      description: |
+        Оригінальна адреса: абсолютна URL-адреса зі схемою `http` або `https`, не довша за 2048 символів,
+        без імені користувача й пароля (`https://user:pass@…`) і не на сам цей сервіс.
+        Сервер зберігає адресу в нормалізованому вигляді (наприклад, `https://Example.com` → `https://example.com/`).
+      example: https://expressjs.com/en/guide/routing.html
+
+    Error:
+      type: object
+      description: Однаковий формат помилки для всіх операцій
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: Машинний код помилки — за ним клієнт вирішує, що робити
+          enum:
+            - INVALID_JSON
+            - INVALID_BODY
+            - INVALID_URL
+            - INVALID_ALIAS
+            - ALIAS_TAKEN
+            - LINK_NOT_FOUND
+            - NOT_FOUND
+            - INTERNAL_ERROR
+        message:
+          type: string
+          description: Опис помилки для людини
+
+    Health:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+        database:
+          type: string
+          enum: [up, down]
+
+  responses:
+    BadRequest:
+      description: |
+        Некоректний запит: тіло не є JSON-об'єктом (зокрема без заголовка `Content-Type: application/json`),
+        синтаксична помилка JSON, зайві поля, некоректна адреса або alias не відповідає формату
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            invalidUrl:
+              summary: Передано не адресу
+              value:
+                error: INVALID_URL
+                message: Field "url" must be an absolute URL, e.g. https://example.com/page
+            invalidAlias:
+              summary: Alias не відповідає формату
+              value:
+                error: INVALID_ALIAS
+                message: 'Field "alias" must be 3-32 characters: letters, digits, "_" or "-"'
+            invalidBody:
+              summary: Зайве поле, яке формує лише сервер
+              value:
+                error: INVALID_BODY
+                message: 'Unknown or read-only fields: clicks'
+            invalidJson:
+              summary: Синтаксична помилка JSON
+              value:
+                error: INVALID_JSON
+                message: Request body is not valid JSON
+
+    LinkNotFound:
+      description: Посилання з таким кодом не існує
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: LINK_NOT_FOUND
+            message: Link "aB3xK9p" not found
+
+    InternalError:
+      description: Внутрішня помилка сервера, наприклад база даних недоступна
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: INTERNAL_ERROR
+            message: Internal server error
