@@ -1,7 +1,10 @@
 // Точка входу: створює застосунок Express, реєструє middleware і маршрути, запускає сервер.
-const express = require('express');
+// dotenv — найпершим: решта модулів уже читає process.env
+require('dotenv').config({ quiet: true });
 
-const PORT = Number(process.env.NODE_DOCKER_PORT) || 8080;
+const express = require('express');
+const { PORT } = require('./config');
+const healthRouter = require('./routes/health');
 
 const app = express();
 
@@ -17,7 +20,10 @@ app.use((req, res, next) => {
 // 2. Розбір тіла запиту у форматі JSON → req.body
 app.use(express.json());
 
-// 3. В кінці: жоден маршрут не збігся — 404
+// 3. Маршрути
+app.use('/health', healthRouter);
+
+// 4. В кінці: жоден маршрут не збігся — 404
 app.use((req, res) => {
   res.status(404).json({ error: 'NOT_FOUND', message: `Route ${req.method} ${req.path} not found` });
 });
