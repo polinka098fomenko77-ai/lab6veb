@@ -50,3 +50,51 @@ docker compose down --volumes  # УВАГА: видаляє і том з баз�
 ```bash
 docker compose exec db psql -U shortener -d shortener -c '\d links'
 ```
+
+## Як користуватися
+
+| Що | Адреса |
+|---|---|
+| Документація Swagger UI (можна виконувати запити) | <http://localhost:8080/docs> |
+| Специфікація API | [`openapi.yaml`](openapi.yaml) |
+| Перевірка стану сервера і бази | <http://localhost:8080/health> |
+| Перехід за коротким посиланням | `http://localhost:8080/<код>` |
+
+Приклад:
+
+```bash
+# створити посилання з власним alias
+curl -i -X POST http://localhost:8080/api/links \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://expressjs.com/","alias":"express"}'
+
+# перейти (302 + Location) — лічильник clicks збільшиться
+curl -i http://localhost:8080/express
+```
+
+Команди для перевірки кожного коду стану — у файлі [`test.txt`](test.txt).
+
+## Перевірка специфікації
+
+```bash
+npx @redocly/cli lint openapi.yaml
+```
+
+## Структура проєкту
+
+```
+├─ compose.yaml        сервіси server і db, том db-data
+├─ Dockerfile          образ сервера
+├─ openapi.yaml        контракт API — єдине джерело правди
+├─ db/initdb.sql       створення таблиці links (лише при першому запуску бази)
+└─ src/
+   ├─ server.js        застосунок Express: порядок middleware і маршрутів
+   ├─ config.js        порт і BASE_URL з .env
+   ├─ db.js            підключення pg-promise
+   ├─ errors.js        єдиний формат помилок, 404, обробник помилок
+   ├─ validation.js    перевірка url, alias і тіла запиту
+   └─ routes/
+      ├─ health.js     GET /health
+      ├─ links.js      /api/links і /api/links/:code
+      └─ redirect.js   GET /:code
+```
