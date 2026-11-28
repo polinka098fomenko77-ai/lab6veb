@@ -1,0 +1,227 @@
+Тестування API через Swagger UI (http://localhost:8080/docs → Try it out → Execute)
+Команди curl скопійовано з Swagger UI (поле «Curl» під кнопкою Execute).
+Порядок важливий: тести виконуються на порожній базі один за одним.
+
+==================== Частина А. База даних працює ====================
+
+### 1. GET /health — 200 OK (сервер і база працюють)
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: application/json'
+
+### 2. GET /api/links — 200 OK (порожній масив)
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json'
+
+### 3. POST /api/links — 201 Created (код генерує сервер, заголовок Location)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://expressjs.com/en/guide/routing.html"
+}'
+
+### 4. POST /api/links — 201 Created (власний alias)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://expressjs.com/",
+  "alias": "express"
+}'
+
+### 5. POST /api/links — 409 Conflict (alias уже зайнятий)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://nodejs.org/",
+  "alias": "express"
+}'
+
+### 6. POST /api/links — 409 Conflict (alias зарезервований сервером)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://nodejs.org/",
+  "alias": "docs"
+}'
+
+### 7. POST /api/links — 400 Bad Request (alias не відповідає формату)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://nodejs.org/",
+  "alias": "мій лінк"
+}'
+
+### 8. POST /api/links — 400 Bad Request (передано не адресу)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "not a url"
+}'
+
+### 9. POST /api/links — 400 Bad Request (небезпечна схема javascript:)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "javascript:alert(1)"
+}'
+
+### 10. POST /api/links — 400 Bad Request (поле clicks формує лише сервер)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://nodejs.org/",
+  "clicks": 1000
+}'
+
+### 11. POST /api/links — 400 Bad Request (синтаксична помилка JSON: немає лапок і дужки)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": https://nodejs.org/
+'
+
+### 12. GET /api/links — 200 OK (два посилання, найновіше першим)
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json'
+
+### 13. GET /api/links/{code} — 200 OK
+curl -X 'GET' \
+  'http://localhost:8080/api/links/express' \
+  -H 'accept: application/json'
+
+### 14. GET /api/links/{code} — 404 Not Found
+curl -X 'GET' \
+  'http://localhost:8080/api/links/missing' \
+  -H 'accept: application/json'
+
+### 15. GET /{code} — 302 Found, заголовок Location (лічильник +1)
+# Swagger UI сам іде за перенаправленням на інший сайт і показує «Failed to fetch»,
+# тому 302 перевіряємо цією ж командою з ключем -i у терміналі.
+curl -X 'GET' \
+  'http://localhost:8080/express' \
+  -H 'accept: application/json'
+
+### 16. GET /{code} — 404 Not Found
+curl -X 'GET' \
+  'http://localhost:8080/missing' \
+  -H 'accept: application/json'
+
+### 17. GET /api/links/{code} — 200 OK (clicks = 1 після переходу)
+curl -X 'GET' \
+  'http://localhost:8080/api/links/express' \
+  -H 'accept: application/json'
+
+### 18. PATCH /api/links/{code} — 200 OK (нова адреса, clicks і createdAt збережено)
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/express' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://expressjs.com/en/5x/api.html"
+}'
+
+### 19. PATCH /api/links/{code} — 400 Bad Request (схема ftp: не дозволена)
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/express' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "ftp://files.example.org/doc.pdf"
+}'
+
+### 20. PATCH /api/links/{code} — 404 Not Found
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/missing' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://expressjs.com/en/5x/api.html"
+}'
+
+### 21. DELETE /api/links/{code} — 204 No Content
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/express' \
+  -H 'accept: application/json'
+
+### 22. DELETE /api/links/{code} — 404 Not Found (повторне видалення)
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/express' \
+  -H 'accept: application/json'
+
+==================== Частина Б. База даних зупинена ====================
+# У терміналі: docker compose stop db
+# Після тестів:  docker compose start db
+
+### 23. GET /health — 503 Service Unavailable
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: application/json'
+
+### 24. GET /api/links — 500 Internal Server Error
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json'
+
+### 25. POST /api/links — 500 Internal Server Error
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://nodejs.org/"
+}'
+
+### 26. GET /api/links/{code} — 500 Internal Server Error
+curl -X 'GET' \
+  'http://localhost:8080/api/links/express' \
+  -H 'accept: application/json'
+
+### 27. PATCH /api/links/{code} — 500 Internal Server Error
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/express' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://nodejs.org/"
+}'
+
+### 28. DELETE /api/links/{code} — 500 Internal Server Error
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/express' \
+  -H 'accept: application/json'
+
+### 29. GET /{code} — 500 Internal Server Error
+curl -X 'GET' \
+  'http://localhost:8080/express' \
+  -H 'accept: application/json'
+
+==================== Частина В. Додаткові перевірки в терміналі ====================
+# Ці команди написано вручну (не з Swagger UI): Swagger UI завжди додає Content-Type
+# і завжди йде за перенаправленням. Перед ними знову виконайте тест 4 (створити alias express).
+
+### 30. JSON без заголовка Content-Type — 400 Bad Request (req.body = undefined)
+curl -i -X POST 'http://localhost:8080/api/links' -d '{"url":"https://nodejs.org/"}'
+
+### 31. Перехід з виводом заголовків — 302 Found і Location
+curl -i 'http://localhost:8080/express'
