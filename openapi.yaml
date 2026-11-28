@@ -166,7 +166,15 @@ paths:
 
   /{code}:
     parameters:
-      - $ref: '#/components/parameters/Code'
+      # Параметр описано тут повністю, а не через $ref: Swagger UI 5 не розпізнає
+      # $ref-параметр саме для шляху /{code} і підставляє в адресу «{code}» буквально
+      - name: code
+        in: path
+        required: true
+        description: Короткий код посилання (великі й малі літери розрізняються)
+        schema:
+          type: string
+          example: aB3xK9p
 
     get:
       tags: [Redirect]
