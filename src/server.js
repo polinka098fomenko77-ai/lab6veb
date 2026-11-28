@@ -10,6 +10,7 @@ const swaggerUi = require('swagger-ui-express');
 
 const { PORT } = require('./config');
 const healthRouter = require('./routes/health');
+const { notFound, errorHandler } = require('./errors');
 
 const app = express();
 
@@ -32,10 +33,9 @@ app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
 // 4. Маршрути
 app.use('/health', healthRouter);
 
-// 5. В кінці: жоден маршрут не збігся — 404
-app.use((req, res) => {
-  res.status(404).json({ error: 'NOT_FOUND', message: `Route ${req.method} ${req.path} not found` });
-});
+// 5. В кінці: 404 для невідомих шляхів, потім обробник помилок
+app.use(notFound);
+app.use(errorHandler);
 
 app.listen(PORT, () => {
   console.log(`Server: http://localhost:${PORT}  Docs: http://localhost:${PORT}/docs`);
