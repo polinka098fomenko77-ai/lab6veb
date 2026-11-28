@@ -1,0 +1,28 @@
+services:
+  # Веб-сервер Express.js — образ збирається з Dockerfile у цій теці
+  server:
+    build: .
+    restart: always
+    env_file: ./.env
+    ports:
+      - ${NODE_DOCKER_PORT}:${NODE_DOCKER_PORT}
+    depends_on:
+      - db
+
+  # База даних PostgreSQL — офіційний образ з Docker Hub
+  db:
+    image: postgres:17
+    restart: always
+    user: postgres
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    expose:
+      - 5432
+
+# Іменований том: дані бази живуть тут і переживають docker compose down
+volumes:
+  db-data:
